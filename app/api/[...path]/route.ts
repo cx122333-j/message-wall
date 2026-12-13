@@ -39,6 +39,13 @@ export async function GET(req: NextRequest, { params }: { params: { path: string
     ]);
     return NextResponse.json({ items, total, page, size });
   }
+  
+  if (p === "theme") {
+    // 注意这里是小写的 config
+    const config = await prisma.config.findUnique({ where: { id: "singleton" } });
+    return NextResponse.json(config || {});
+  }
+  
   return NextResponse.json({ error: "not found" }, { status: 404 });
 }
 
@@ -64,6 +71,33 @@ export async function POST(req: NextRequest, { params }: { params: { path: strin
     const res = NextResponse.json({ ok: true });
     res.cookies.set(COOKIE, token, { httpOnly: true, sameSite: "lax", secure: true, path: "/", maxAge: 30 * 24 * 3600 });
     return res;
+  }
+  
+  if (p === "admin/theme") {
+    if (!(await isAdmin(req))) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    let body: any;
+    try { body = await req.json(); } catch { return NextResponse.json({ error: "invalid json" }, { status: 400 }); }
+    
+    // 注意这里也是小写的 config
+    const config = await prisma.config.upsert({
+      where: { id: "singleton" },
+      update: {
+        bgColor: body.bgColor,
+        bgImage: body.bgImage,
+        boxBg: body.boxBg,
+        textColor: body.textColor,
+        opacity: Number(body.opacity)
+      },
+      create: {
+        id: "singleton",
+        bgColor: body.bgColor,
+        bgImage: body.bgImage,
+        boxBg: body.boxBg,
+        textColor: body.textColor,
+        opacity: Number(body.opacity)
+      }
+    });
+    return NextResponse.json(config);
   }
 
   return NextResponse.json({ error: "not found" }, { status: 404 });
