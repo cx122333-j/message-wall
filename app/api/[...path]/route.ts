@@ -32,7 +32,7 @@ export async function GET(req: NextRequest, { params }: { params: { path: string
   const p = params.path.join("/");
   if (p === "messages") {
     const page = Math.max(1, Number(req.nextUrl.searchParams.get("page") ?? 1));
-    const size = 20;
+    const size = 1000;
     const [items, total] = await Promise.all([
       prisma.message.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" }, skip: (page - 1) * size, take: size }),
       prisma.message.count({ where: { deletedAt: null } }),
