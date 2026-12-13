@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 
 type Msg = { id: string; content: string; nickname: string | null; createdAt: string };
 
-// 预设好看的留言框颜色
 const boxColors = [
   { name: "半透明白", value: "rgba(255, 255, 255, 0.7)" },
   { name: "半透明黑", value: "rgba(0, 0, 0, 0.4)" },
@@ -22,7 +21,6 @@ export default function Home() {
   const [showUnlock, setShowUnlock] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
 
-  // 外观设置状态
   const [bg, setBg] = useState("#e8f0ea");
   const [img, setImg] = useState("");
   const [box, setBox] = useState("rgba(255, 255, 255, 0.7)");
@@ -40,23 +38,35 @@ export default function Home() {
     } catch (e) {}
   }
 
+  async function loadTheme() {
+    try {
+      const r = await fetch("/api/theme");
+      if (r.ok) {
+        const t = await r.json();
+        if (t.id) {
+          setBg(t.bgColor);
+          setImg(t.bgImage || "");
+          setBox(t.boxBg);
+          setText(t.textColor);
+          setOpacity(t.opacity);
+          setFont(t.fontFamily || "sans-serif");
+        }
+      }
+    } catch (e) {}
+  }
+
   useEffect(() => {
     load();
-    const saved = localStorage.getItem("wall_settings");
-    if (saved) {
-      const t = JSON.parse(saved);
-      setBg(t.bg || "#e8f0ea");
-      setImg(t.img || "");
-      setBox(t.box || "rgba(255, 255, 255, 0.7)");
-      setText(t.text || "#2c4c3b");
-      setOpacity(t.opacity ?? 0.7);
-      setFont(t.font || "sans-serif");
-    }
+    loadTheme();
   }, []);
 
-  function save(k: string, v: any) {
-    const s = JSON.parse(localStorage.getItem("wall_settings") || "{}");
-    localStorage.setItem("wall_settings", JSON.stringify({ ...s, [k]: v }));
+  async function saveTheme(newBg: string, newImg: string, newBox: string, newText: string, newOpacity: number, newFont: string) {
+    setBg(newBg); setImg(newImg); setBox(newBox); setText(newText); setOpacity(newOpacity); setFont(newFont);
+    await fetch("/api/admin/theme", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bgColor: newBg, bgImage: newImg, boxBg: newBox, textColor: newText, opacity: newOpacity, fontFamily: newFont })
+    });
   }
 
   async function submit(e: React.FormEvent) {
@@ -124,56 +134,45 @@ export default function Home() {
               {showSettings && (
                 <div style={{ marginTop: 16, background: box, padding: 20, borderRadius: 16, textAlign: "left", backdropFilter: "blur(10px)" }}>
                   
-                  {/* 字体 */}
                   <h3 style={{ marginTop: 0 }}>字体切换</h3>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 20 }}>
-                    <button onClick={() => { setFont("sans-serif"); save("font", "sans-serif"); }} style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid #ccc", background: font === "sans-serif" ? "#ff6b6b" : "transparent", color: font === "sans-serif" ? "#fff" : text }}>
+                    <button onClick={() => saveTheme(bg, img, box, text, opacity, "sans-serif")} style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid #ccc", background: font === "sans-serif" ? "#ff6b6b" : "transparent", color: font === "sans-serif" ? "#fff" : text }}>
                       默认黑体
                     </button>
-                    <button onClick={() => { setFont("'STKaiti', 'KaiTi', '楷体', serif"); save("font", "'STKaiti', 'KaiTi', '楷体', serif"); }} style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid #ccc", background: font.includes("KaiTi") ? "#ff6b6b" : "transparent", color: font.includes("KaiTi") ? "#fff" : text, fontFamily: "'STKaiti', 'KaiTi', '楷体', serif" }}>
+                    <button onClick={() => saveTheme(bg, img, box, text, opacity, "'STKaiti', 'KaiTi', '楷体', serif")} style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid #ccc", background: font.includes("KaiTi") ? "#ff6b6b" : "transparent", color: font.includes("KaiTi") ? "#fff" : text, fontFamily: "'STKaiti', 'KaiTi', '楷体', serif" }}>
                       优雅楷体
                     </button>
                   </div>
 
-                  {/* 留言框颜色 */}
                   <h3>留言框颜色</h3>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 20 }}>
                     {boxColors.map(c => (
-                      <div 
-                        key={c.name}
-                        onClick={() => { setBox(c.value); save("box", c.value); }}
-                        title={c.name}
-                        style={{ width: 36, height: 36, borderRadius: "50%", background: c.value, cursor: "pointer", border: box === c.value ? "3px solid #ff6b6b" : "1px solid #ccc", backdropFilter: "blur(5px)" }} 
-                      />
+                      <div key={c.name} onClick={() => saveTheme(bg, img, c.value, text, opacity, font)} title={c.name} style={{ width: 36, height: 36, borderRadius: "50%", background: c.value, cursor: "pointer", border: box === c.value ? "3px solid #ff6b6b" : "1px solid #ccc", backdropFilter: "blur(5px)" }} />
                     ))}
                   </div>
 
-                  {/* 背景图 */}
                   <h3>背景图片</h3>
                   <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
                     <input value={img} onChange={(e) => setImg(e.target.value)} placeholder="粘贴图片 URL" style={{ flex: 1, padding: 8, borderRadius: 8, border: "1px solid #ccc" }} />
-                    <button onClick={() => save("img", img)} style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: text, color: bg }}>应用</button>
+                    <button onClick={() => saveTheme(bg, img, box, text, opacity, font)} style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: text, color: bg }}>应用</button>
                   </div>
 
-                  {/* 高级调色 */}
                   <h3>高级自定义</h3>
                   <div style={{ display: "flex", flexDirection: "column", gap: 12, background: "rgba(0,0,0,0.05)", padding: 12, borderRadius: 8 }}>
                     <label style={{ display: "flex", justifyContent: "space-between" }}>
                       <span>背景颜色</span>
-                      <input type="color" value={bg} onChange={(e) => { setBg(e.target.value); save("bg", e.target.value); }} />
+                      <input type="color" value={bg} onChange={(e) => saveTheme(e.target.value, img, box, text, opacity, font)} />
                     </label>
                     <label style={{ display: "flex", justifyContent: "space-between" }}>
                       <span>字体颜色</span>
-                      <input type="color" value={text} onChange={(e) => { setText(e.target.value); save("text", e.target.value); }} />
+                      <input type="color" value={text} onChange={(e) => saveTheme(bg, img, box, e.target.value, opacity, font)} />
                     </label>
                     <label style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
                       <span>留言框透明度 ({Math.round(opacity * 100)}%)</span>
                       <input type="range" min="0" max="1" step="0.1" value={opacity} onChange={(e) => {
                         const v = parseFloat(e.target.value);
-                        setOpacity(v); save("opacity", v);
                         const rgb = text === "#a8c3b3" ? "0, 0, 0" : "255, 255, 255";
-                        const nb = "rgba(" + rgb + ", " + v + ")";
-                        setBox(nb); save("box", nb);
+                        saveTheme(bg, img, "rgba(" + rgb + ", " + v + ")", text, v, font);
                       }} />
                     </label>
                   </div>
