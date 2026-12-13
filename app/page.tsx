@@ -140,7 +140,7 @@ export default function Home() {
                       默认黑体
                     </button>
                     <button onClick={() => saveTheme(bg, img, box, text, opacity, "'STKaiti', 'KaiTi', '楷体', serif")} style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid #ccc", background: font.includes("KaiTi") ? "#ff6b6b" : "transparent", color: font.includes("KaiTi") ? "#fff" : text, fontFamily: "'STKaiti', 'KaiTi', '楷体', serif" }}>
-                      优雅楷体
+                      优雅宋体
                     </button>
                   </div>
 
