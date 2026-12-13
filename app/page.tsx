@@ -1,79 +1,189 @@
-import { NextRequest, NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
-import { SignJWT, jwtVerify } from "jose";
-import { timingSafeEqual } from "crypto";
+"use client";
+import { useEffect, useState } from "react";
 
-const prisma = new PrismaClient();
-const COOKIE = "admin_key";
-const MAX_LEN = 500;
+type Msg = { id: string; content: string; nickname: string | null; createdAt: string };
 
-function secret() {
-  const s = process.env.JWT_SECRET;
-  if (!s) throw new Error("JWT_SECRET missing");
-  return new TextEncoder().encode(s);
-}
+// 预设好看的留言框颜色
+const boxColors = [
+  { name: "半透明白", value: "rgba(255, 255, 255, 0.7)" },
+  { name: "半透明黑", value: "rgba(0, 0, 0, 0.4)" },
+  { name: "樱花粉", value: "rgba(253, 242, 242, 0.8)" },
+  { name: "天空蓝", value: "rgba(230, 240, 250, 0.8)" },
+  { name: "浅草绿", value: "rgba(232, 240, 234, 0.8)" },
+  { name: "奶油黄", value: "rgba(255, 250, 230, 0.8)" },
+];
 
-function safeEqual(a: string, b: string) {
-  const x = Buffer.from(a), y = Buffer.from(b);
-  if (x.length !== y.length) return false;
-  return timingSafeEqual(x, y);
-}
+export default function Home() {
+  const [items, setItems] = useState<Msg[]>([]);
+  const [content, setContent] = useState("");
+  const [nickname, setNickname] = useState("");
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [key, setKey] = useState("");
+  const [showUnlock, setShowUnlock] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
 
-async function isAdmin(req: NextRequest) {
-  const t = req.cookies.get(COOKIE)?.value;
-  if (!t) return false;
-  try {
-    const { payload } = await jwtVerify(t, secret());
-    return payload.role === "admin";
-  } catch { return false; }
-}
+  // 外观设置状态
+  const [bg, setBg] = useState("#e8f0ea");
+  const [img, setImg] = useState("");
+  const [box, setBox] = useState("rgba(255, 255, 255, 0.7)");
+  const [text, setText] = useState("#2c4c3b");
+  const [opacity, setOpacity] = useState(0.7);
+  const [font, setFont] = useState("sans-serif");
 
-export async function GET(req: NextRequest, { params }: { params: { path: string[] } }) {
-  const p = params.path.join("/");
-  if (p === "messages") {
-    const page = Math.max(1, Number(req.nextUrl.searchParams.get("page") ?? 1));
-    const size = 20;
-    const [items, total] = await Promise.all([
-      prisma.message.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" }, skip: (page - 1) * size, take: size }),
-      prisma.message.count({ where: { deletedAt: null } }),
-    ]);
-    return NextResponse.json({ items, total, page, size });
-  }
-  return NextResponse.json({ error: "not found" }, { status: 404 });
-}
-
-export async function POST(req: NextRequest, { params }: { params: { path: string[] } }) {
-  const p = params.path.join("/");
-
-  if (p === "messages") {
-    let body: any;
-    try { body = await req.json(); } catch { return NextResponse.json({ error: "invalid json" }, { status: 400 }); }
-    const content = typeof body.content === "string" ? body.content.trim() : "";
-    if (!content || content.length > MAX_LEN) return NextResponse.json({ error: "invalid content" }, { status: 400 });
-    const nickname = typeof body.nickname === "string" && body.nickname.trim() ? body.nickname.trim().slice(0, 20) : null;
-    const msg = await prisma.message.create({ data: { content, nickname } });
-    return NextResponse.json(msg, { status: 201 });
-  }
-
-  if (p === "admin/unlock") {
-    let body: any;
-    try { body = await req.json(); } catch { return NextResponse.json({ error: "invalid json" }, { status: 400 }); }
-    const key = process.env.ADMIN_KEY ?? "";
-    if (!key || !safeEqual(body.key ?? "", key)) return NextResponse.json({ error: "invalid key" }, { status: 401 });
-    const token = await new SignJWT({ role: "admin" }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("30d").sign(secret());
-    const res = NextResponse.json({ ok: true });
-    res.cookies.set(COOKIE, token, { httpOnly: true, sameSite: "lax", secure: true, path: "/", maxAge: 30 * 24 * 3600 });
-    return res;
-  }
-
-  return NextResponse.json({ error: "not found" }, { status: 404 });
-}
-
-export async function DELETE(req: NextRequest, { params }: { params: { path: string[] } }) {
-  const p = params.path.join("/");
-  const m = p.match(/^admin\/messages\/(.+)$/);
-  if (!m) return NextResponse.json({ error: "not found" }, { status: 404 });
-  if (!(await isAdmin(req))) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  await prisma.message.update({ where: { id: m[1] }, data: { deletedAt: new Date() } });
-  return NextResponse.json({ ok: true });
+  async function load() {
+    try {
+      const r = await fetch("/api/messages");
+      if (r.ok) {
+        const d = await r.json();
+        setItems(d.items ?? []);
       }
+    } catch (e) {}
+  }
+
+  useEffect(() => {
+    load();
+    const saved = localStorage.getItem("wall_settings");
+    if (saved) {
+      const t = JSON.parse(saved);
+      setBg(t.bg || "#e8f0ea");
+      setImg(t.img || "");
+      setBox(t.box || "rgba(255, 255, 255, 0.7)");
+      setText(t.text || "#2c4c3b");
+      setOpacity(t.opacity ?? 0.7);
+      setFont(t.font || "sans-serif");
+    }
+  }, []);
+
+  function save(k: string, v: any) {
+    const s = JSON.parse(localStorage.getItem("wall_settings") || "{}");
+    localStorage.setItem("wall_settings", JSON.stringify({ ...s, [k]: v }));
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!content.trim()) return;
+    const r = await fetch("/api/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content, nickname }),
+    });
+    if (r.ok) { setContent(""); setNickname(""); load(); }
+  }
+
+  async function unlock() {
+    const r = await fetch("/api/admin/unlock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key }),
+    });
+    if (r.ok) { setIsAdmin(true); setShowUnlock(false); setKey(""); }
+    else alert("密钥不对");
+  }
+
+  async function del(id: string) {
+    if (!confirm("删除这条？")) return;
+    const r = await fetch(`/api/admin/messages/${id}`, { method: "DELETE" });
+    if (r.ok) load();
+  }
+
+  return (
+    <main style={{ minHeight: "100vh", backgroundColor: bg, backgroundImage: img ? `url(${img})` : "none", backgroundSize: "cover", backgroundPosition: "center", backgroundAttachment: "fixed", color: text, padding: "24px", fontFamily: font, transition: "all 0.3s" }}>
+      <div style={{ maxWidth: 640, margin: "0 auto" }}>
+        <h1 style={{ textAlign: "center", marginBottom: 24, textShadow: img ? "0 2px 4px rgba(0,0,0,0.3)" : "none" }}>留言墙</h1>
+
+        <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 32, background: box, padding: 20, borderRadius: 16, backdropFilter: "blur(10px)" }}>
+          <input value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="昵称（可空）" maxLength={20} style={{ padding: 10, borderRadius: 8, border: "none", color: text, fontFamily: font }} />
+          <textarea value={content} onChange={(e) => setContent(e.target.value)} placeholder="说点什么…" maxLength={500} rows={3} style={{ padding: 10, borderRadius: 8, border: "none", color: text, fontFamily: font }} />
+          <button type="submit" style={{ padding: 12, borderRadius: 8, border: "none", background: text, color: bg, fontWeight: "bold", fontFamily: font }}>发送留言</button>
+        </form>
+
+        <ul style={{ listStyle: "none", padding: 0, display: "flex", flexDirection: "column", gap: 16 }}>
+          {items.map((m) => (
+            <li key={m.id} style={{ background: box, padding: 16, borderRadius: 16, backdropFilter: "blur(10px)" }}>
+              <div style={{ fontSize: 12, opacity: 0.7, marginBottom: 8 }}>{m.nickname || "匿名"} · {new Date(m.createdAt).toLocaleString()}</div>
+              <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{m.content}</div>
+              {isAdmin && <button onClick={() => del(m.id)} style={{ marginTop: 12, fontSize: 12, color: "#ff6b6b", background: "none", border: "none" }}>删除</button>}
+            </li>
+          ))}
+        </ul>
+
+        <div style={{ marginTop: 48, textAlign: "center", paddingBottom: 40 }}>
+          {!isAdmin && !showUnlock && <button onClick={() => setShowUnlock(true)} style={{ fontSize: 12, opacity: 0.6, background: "none", border: "none", color: text }}>管理员入口</button>}
+          {showUnlock && (
+            <div style={{ display: "inline-flex", gap: 8 }}>
+              <input value={key} onChange={(e) => setKey(e.target.value)} placeholder="密钥" type="password" style={{ padding: 8, borderRadius: 8, border: "none" }} />
+              <button onClick={unlock} style={{ padding: "8px 16px", borderRadius: 8, border: "none", background: text, color: bg }}>进入</button>
+            </div>
+          )}
+          {isAdmin && (
+            <div style={{ marginTop: 16 }}>
+              <button onClick={() => setShowSettings(!showSettings)} style={{ padding: "8px 16px", borderRadius: 8, border: "1px solid " + text, background: "transparent", color: text }}>
+                {showSettings ? "收起设置" : "⚙️ 页面设置"}
+              </button>
+              
+              {showSettings && (
+                <div style={{ marginTop: 16, background: box, padding: 20, borderRadius: 16, textAlign: "left", backdropFilter: "blur(10px)" }}>
+                  
+                  {/* 字体 */}
+                  <h3 style={{ marginTop: 0 }}>字体切换</h3>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 20 }}>
+                    <button onClick={() => { setFont("sans-serif"); save("font", "sans-serif"); }} style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid #ccc", background: font === "sans-serif" ? "#ff6b6b" : "transparent", color: font === "sans-serif" ? "#fff" : text }}>
+                      默认黑体
+                    </button>
+                    <button onClick={() => { setFont("'STKaiti', 'KaiTi', '楷体', serif"); save("font", "'STKaiti', 'KaiTi', '楷体', serif"); }} style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid #ccc", background: font.includes("KaiTi") ? "#ff6b6b" : "transparent", color: font.includes("KaiTi") ? "#fff" : text, fontFamily: "'STKaiti', 'KaiTi', '楷体', serif" }}>
+                      优雅楷体
+                    </button>
+                  </div>
+
+                  {/* 留言框颜色 */}
+                  <h3>留言框颜色</h3>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 20 }}>
+                    {boxColors.map(c => (
+                      <div 
+                        key={c.name}
+                        onClick={() => { setBox(c.value); save("box", c.value); }}
+                        title={c.name}
+                        style={{ width: 36, height: 36, borderRadius: "50%", background: c.value, cursor: "pointer", border: box === c.value ? "3px solid #ff6b6b" : "1px solid #ccc", backdropFilter: "blur(5px)" }} 
+                      />
+                    ))}
+                  </div>
+
+                  {/* 背景图 */}
+                  <h3>背景图片</h3>
+                  <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
+                    <input value={img} onChange={(e) => setImg(e.target.value)} placeholder="粘贴图片 URL" style={{ flex: 1, padding: 8, borderRadius: 8, border: "1px solid #ccc" }} />
+                    <button onClick={() => save("img", img)} style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: text, color: bg }}>应用</button>
+                  </div>
+
+                  {/* 高级调色 */}
+                  <h3>高级自定义</h3>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 12, background: "rgba(0,0,0,0.05)", padding: 12, borderRadius: 8 }}>
+                    <label style={{ display: "flex", justifyContent: "space-between" }}>
+                      <span>背景颜色</span>
+                      <input type="color" value={bg} onChange={(e) => { setBg(e.target.value); save("bg", e.target.value); }} />
+                    </label>
+                    <label style={{ display: "flex", justifyContent: "space-between" }}>
+                      <span>字体颜色</span>
+                      <input type="color" value={text} onChange={(e) => { setText(e.target.value); save("text", e.target.value); }} />
+                    </label>
+                    <label style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
+                      <span>留言框透明度 ({Math.round(opacity * 100)}%)</span>
+                      <input type="range" min="0" max="1" step="0.1" value={opacity} onChange={(e) => {
+                        const v = parseFloat(e.target.value);
+                        setOpacity(v); save("opacity", v);
+                        const rgb = text === "#a8c3b3" ? "0, 0, 0" : "255, 255, 255";
+                        const nb = "rgba(" + rgb + ", " + v + ")";
+                        setBox(nb); save("box", nb);
+                      }} />
+                    </label>
+                  </div>
+
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}
