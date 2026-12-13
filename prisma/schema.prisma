@@ -16,3 +16,11 @@ model Message {
 
   @@index([createdAt])
 }
+model Config {
+  id        String   @id @default("singleton")
+  bgColor   String
+  bgImage   String?
+  boxBg     String
+  textColor String
+  opacity   Float
+}
