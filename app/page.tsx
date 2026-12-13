@@ -3,12 +3,22 @@ import { useEffect, useState } from "react";
 
 type Msg = { id: string; content: string; nickname: string | null; createdAt: string };
 
+// 预设主题
 const themes = [
   { name: "晨雾绿", bg: "#e8f0ea", boxBg: "rgba(255, 255, 255, 0.7)", text: "#2c4c3b" },
   { name: "抹茶拿铁", bg: "#d4e0d7", boxBg: "rgba(255, 255, 255, 0.5)", text: "#1e3b2e" },
   { name: "樱花粉", bg: "#fdf2f2", boxBg: "rgba(255, 255, 255, 0.6)", text: "#8c5a5a" },
-  { name: "天空蓝", bg: "#e6f0fa", boxBg: "rgba(255, 255, 255, 0.6)", text: "#3b5c7a" },
   { name: "暗夜森林", bg: "#1a2a22", boxBg: "rgba(0, 0, 0, 0.4)", text: "#a8c3b3" },
+];
+
+// 留言框的预设颜色块（带圆角预览）
+const boxColors = [
+  { name: "半透明白", value: "rgba(255, 255, 255, 0.7)" },
+  { name: "半透明黑", value: "rgba(0, 0, 0, 0.4)" },
+  { name: "樱花粉", value: "rgba(253, 242, 242, 0.8)" },
+  { name: "天空蓝", value: "rgba(230, 240, 250, 0.8)" },
+  { name: "浅草绿", value: "rgba(232, 240, 234, 0.8)" },
+  { name: "奶油黄", value: "rgba(255, 250, 230, 0.8)" },
 ];
 
 export default function Home() {
@@ -20,6 +30,7 @@ export default function Home() {
   const [showUnlock, setShowUnlock] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
 
+  // 外观设置状态
   const [bgColor, setBgColor] = useState("#e8f0ea");
   const [bgImage, setBgImage] = useState(""); 
   const [boxBg, setBoxBg] = useState("rgba(255, 255, 255, 0.7)");
@@ -32,7 +43,6 @@ export default function Home() {
     setItems(d.items ?? []);
   }
 
-  // 从云端加载主题
   async function loadTheme() {
     try {
       const r = await fetch("/api/theme");
@@ -58,7 +68,6 @@ export default function Home() {
     setBoxBg(newBox);
     setTextColor(newText);
     setOpacity(newOpacity);
-    // 保存到云端
     await fetch("/api/admin/theme", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -154,28 +163,33 @@ export default function Home() {
                     ))}
                   </div>
 
+                  <h3 style={{ marginBottom: 12 }}>留言框颜色</h3>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 20 }}>
+                    {boxColors.map((c) => (
+                      <div 
+                        key={c.name} 
+                        onClick={() => saveTheme(bgColor, bgImage, c.value, textColor, opacity)} 
+                        title={c.name}
+                        style={{ 
+                          width: 40, height: 40, borderRadius: 8, background: c.value, cursor: "pointer", 
+                          border: boxBg === c.value ? "3px solid #ff6b6b" : "1px solid rgba(0,0,0,0.2)",
+                          backdropFilter: "blur(10px)"
+                        }} 
+                      />
+                    ))}
+                  </div>
+
                   <h3 style={{ marginBottom: 12 }}>自定义背景图</h3>
-                  <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 16 }}>
                     <div style={{ display: "flex", gap: 8 }}>
                       <input value={bgImage} onChange={(e) => setBgImage(e.target.value)} placeholder="粘贴 GitHub 图片链接" style={{ flex: 1, padding: 8, borderRadius: 8, border: "1px solid rgba(0,0,0,0.1)" }} />
                       <button onClick={() => saveTheme(bgColor, bgImage, boxBg, textColor, opacity)} style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: textColor, color: bgColor, cursor: "pointer" }}>应用</button>
                     </div>
                   </label>
                   
-                  <label style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 16 }}>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                     <span>留言框透明度 ({Math.round(opacity * 100)}%)</span>
                     <input type="range" min="0" max="1" step="0.1" value={opacity} onChange={(e) => {
                       const v = parseFloat(e.target.value);
                       const rgb = textColor === "#a8c3b3" || textColor === "#ffffff" ? "0, 0, 0" : "255, 255, 255";
-                      saveTheme(bgColor, bgImage, `rgba(${rgb}, ${v})`, textColor, v);
-                    }} />
-                  </label>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-    </main>
-  );
-                            }
+                      saveTheme(bgColor, bgImage, `rgba(${rgb}, ${v})`, tex
