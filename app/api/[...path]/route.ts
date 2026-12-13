@@ -39,22 +39,6 @@ export async function GET(req: NextRequest, { params }: { params: { path: string
     ]);
     return NextResponse.json({ items, total, page, size });
   }
-  
-  if (p === "theme") {
-    const config = await prisma.Config.findUnique({ where: { id: "singleton" } });
-    if (config) {
-      let actualBgImage = config.bgImage || "";
-      let fontFamily = "sans-serif";
-      if (actualBgImage.startsWith("FONT:")) {
-        const parts = actualBgImage.split("|");
-        fontFamily = parts[1] || "sans-serif";
-        actualBgImage = parts[2] || "";
-      }
-      return NextResponse.json({ ...config, bgImage: actualBgImage, fontFamily });
-    }
-    return NextResponse.json({});
-  }
-  
   return NextResponse.json({ error: "not found" }, { status: 404 });
 }
 
@@ -81,34 +65,6 @@ export async function POST(req: NextRequest, { params }: { params: { path: strin
     res.cookies.set(COOKIE, token, { httpOnly: true, sameSite: "lax", secure: true, path: "/", maxAge: 30 * 24 * 3600 });
     return res;
   }
-  
-  if (p === "admin/theme") {
-    if (!(await isAdmin(req))) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    let body: any;
-    try { body = await req.json(); } catch { return NextResponse.json({ error: "invalid json" }, { status: 400 }); }
-    
-    const packedBgImage = `FONT:${body.fontFamily || "sans-serif"}|${body.bgImage || ""}`;
-
-    const config = await prisma.Config.upsert({
-      where: { id: "singleton" },
-      update: {
-        bgColor: body.bgColor,
-        bgImage: packedBgImage,
-        boxBg: body.boxBg,
-        textColor: body.textColor,
-        opacity: Number(body.opacity)
-      },
-      create: {
-        id: "singleton",
-        bgColor: body.bgColor,
-        bgImage: packedBgImage,
-        boxBg: body.boxBg,
-        textColor: body.textColor,
-        opacity: Number(body.opacity)
-      }
-    });
-    return NextResponse.json(config);
-  }
 
   return NextResponse.json({ error: "not found" }, { status: 404 });
 }
@@ -120,4 +76,4 @@ export async function DELETE(req: NextRequest, { params }: { params: { path: str
   if (!(await isAdmin(req))) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   await prisma.message.update({ where: { id: m[1] }, data: { deletedAt: new Date() } });
   return NextResponse.json({ ok: true });
-  }
+      }
