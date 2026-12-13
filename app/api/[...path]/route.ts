@@ -42,7 +42,18 @@ export async function GET(req: NextRequest, { params }: { params: { path: string
   
   if (p === "theme") {
     const config = await prisma.config.findUnique({ where: { id: "singleton" } });
-    return NextResponse.json(config || {});
+    if (config) {
+      // 从 bgImage 字段里拆分出背景图和字体
+      let actualBgImage = config.bgImage || "";
+      let fontFamily = "sans-serif";
+      if (actualBgImage.startsWith("FONT:")) {
+        const parts = actualBgImage.split("|");
+        fontFamily = parts[1] || "sans-serif";
+        actualBgImage = parts[2] || "";
+      }
+      return NextResponse.json({ ...config, bgImage: actualBgImage, fontFamily });
+    }
+    return NextResponse.json({});
   }
   
   return NextResponse.json({ error: "not found" }, { status: 404 });
@@ -77,11 +88,14 @@ export async function POST(req: NextRequest, { params }: { params: { path: strin
     let body: any;
     try { body = await req.json(); } catch { return NextResponse.json({ error: "invalid json" }, { status: 400 }); }
     
+    // 把字体和图片拼在一起存进 bgImage 字段
+    const packedBgImage = `FONT:${body.fontFamily || "sans-serif"}|${body.bgImage || ""}`;
+
     const config = await prisma.config.upsert({
       where: { id: "singleton" },
       update: {
         bgColor: body.bgColor,
-        bgImage: body.bgImage || "",
+        bgImage: packedBgImage,
         boxBg: body.boxBg,
         textColor: body.textColor,
         opacity: Number(body.opacity)
@@ -89,7 +103,7 @@ export async function POST(req: NextRequest, { params }: { params: { path: strin
       create: {
         id: "singleton",
         bgColor: body.bgColor,
-        bgImage: body.bgImage || "",
+        bgImage: packedBgImage,
         boxBg: body.boxBg,
         textColor: body.textColor,
         opacity: Number(body.opacity)
