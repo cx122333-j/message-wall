@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
 import { SignJWT, jwtVerify } from "jose";
-import { createHash, timingSafeEqual } from "crypto";
+import { timingSafeEqual } from "crypto";
 
 const prisma = new PrismaClient();
 const COOKIE = "admin_key";
@@ -25,17 +25,6 @@ async function isAdmin(req: NextRequest) {
     return payload.role === "admin";
   } catch { return false; }
 }
-function clientIp(req: NextRequest) {
-  const x = req.headers.get("x-forwarded-for");
-  return x ? x.split(",")[0].trim() : (req.headers.get("x-real-ip") ?? "unknown");
-}
-const hits = new Map<string, number[]>();
-function rateLimit(k: string) {
-  const now = Date.now();
-  const a = (hits.get(k) ?? []).filter((t) => now - t < 60_000);
-  if (a.length >= 10) { hits.set(k, a); return false; }
-  a.push(now); hits.set(k, a); return true;
-}
 
 export async function GET(req: NextRequest, { params }: { params: { path: string[] } }) {
   const p = params.path.join("/");
@@ -55,8 +44,6 @@ export async function POST(req: NextRequest, { params }: { params: { path: strin
   const p = params.path.join("/");
 
   if (p === "messages") {
-    const ip = createHash("sha256").update(clientIp(req) + (process.env.IP_HASH_SALT ?? "salt")).digest("hex");
-    if (!rateLimit(ip)) return NextResponse.json({ error: "too many requests" }, { status: 429 });
     let body: any;
     try { body = await req.json(); } catch { return NextResponse.json({ error: "invalid json" }, { status: 400 }); }
     const content = typeof body.content === "string" ? body.content.trim() : "";
@@ -87,4 +74,4 @@ export async function DELETE(req: NextRequest, { params }: { params: { path: str
   if (!(await isAdmin(req))) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   await prisma.message.update({ where: { id: m[1] }, data: { deletedAt: new Date() } });
   return NextResponse.json({ ok: true });
-}
+           }
