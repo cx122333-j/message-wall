@@ -6,6 +6,8 @@ type Msg = { id: string; content: string; nickname: string | null; createdAt: st
 const themes = [
   { name: "晨雾绿", bg: "#e8f0ea", boxBg: "rgba(255, 255, 255, 0.7)", text: "#2c4c3b" },
   { name: "抹茶拿铁", bg: "#d4e0d7", boxBg: "rgba(255, 255, 255, 0.5)", text: "#1e3b2e" },
+  { name: "樱花粉", bg: "#fdf2f2", boxBg: "rgba(255, 255, 255, 0.6)", text: "#8c5a5a" },
+  { name: "天空蓝", bg: "#e6f0fa", boxBg: "rgba(255, 255, 255, 0.6)", text: "#3b5c7a" },
   { name: "暗夜森林", bg: "#1a2a22", boxBg: "rgba(0, 0, 0, 0.4)", text: "#a8c3b3" },
 ];
 
@@ -18,9 +20,8 @@ export default function Home() {
   const [showUnlock, setShowUnlock] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
 
-  // 外观设置状态
   const [bgColor, setBgColor] = useState("#e8f0ea");
-  const [bgImage, setBgImage] = useState(""); // 新增：背景图片链接
+  const [bgImage, setBgImage] = useState(""); 
   const [boxBg, setBoxBg] = useState("rgba(255, 255, 255, 0.7)");
   const [textColor, setTextColor] = useState("#2c4c3b");
   const [opacity, setOpacity] = useState(0.7);
@@ -31,26 +32,38 @@ export default function Home() {
     setItems(d.items ?? []);
   }
 
+  // 从云端加载主题
+  async function loadTheme() {
+    try {
+      const r = await fetch("/api/theme");
+      if (r.ok) {
+        const t = await r.json();
+        setBgColor(t.bgColor || "#e8f0ea");
+        setBgImage(t.bgImage || "");
+        setBoxBg(t.boxBg || "rgba(255, 255, 255, 0.7)");
+        setTextColor(t.textColor || "#2c4c3b");
+        setOpacity(t.opacity ?? 0.7);
+      }
+    } catch (e) {}
+  }
+
   useEffect(() => {
     load();
-    const savedTheme = localStorage.getItem("wall_theme");
-    if (savedTheme) {
-      const t = JSON.parse(savedTheme);
-      setBgColor(t.bgColor || "#e8f0ea");
-      setBgImage(t.bgImage || "");
-      setBoxBg(t.boxBg || "rgba(255, 255, 255, 0.7)");
-      setTextColor(t.textColor || "#2c4c3b");
-      setOpacity(t.opacity ?? 0.7);
-    }
+    loadTheme();
   }, []);
 
-  function saveTheme(newBg: string, newImg: string, newBox: string, newText: string, newOpacity: number) {
+  async function saveTheme(newBg: string, newImg: string, newBox: string, newText: string, newOpacity: number) {
     setBgColor(newBg);
     setBgImage(newImg);
     setBoxBg(newBox);
     setTextColor(newText);
     setOpacity(newOpacity);
-    localStorage.setItem("wall_theme", JSON.stringify({ bgColor: newBg, bgImage: newImg, boxBg: newBox, textColor: newText, opacity: newOpacity }));
+    // 保存到云端
+    await fetch("/api/admin/theme", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bgColor: newBg, bgImage: newImg, boxBg: newBox, textColor: newText, opacity: newOpacity })
+    });
   }
 
   async function submit(e: React.FormEvent) {
@@ -61,11 +74,8 @@ export default function Home() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ content, nickname }),
     });
-    if (r.ok) {
-      setContent("");
-      setNickname("");
-      load();
-    } else alert("发送失败，可能太频繁或网络错误");
+    if (r.ok) { setContent(""); setNickname(""); load(); }
+    else alert("发送失败，可能太频繁或网络错误");
   }
 
   async function unlock() {
@@ -74,11 +84,8 @@ export default function Home() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ key }),
     });
-    if (r.ok) {
-      setIsAdmin(true);
-      setShowUnlock(false);
-      setKey("");
-    } else alert("密钥不对");
+    if (r.ok) { setIsAdmin(true); setShowUnlock(false); setKey(""); }
+    else alert("密钥不对");
   }
 
   async function del(id: string) {
@@ -88,7 +95,6 @@ export default function Home() {
     else alert("删除失败");
   }
 
-  // 处理背景样式
   const mainStyle: React.CSSProperties = {
     minHeight: "100vh",
     backgroundColor: bgColor,
@@ -139,8 +145,7 @@ export default function Home() {
               
               {showSettings && (
                 <div style={{ marginTop: 16, background: boxBg, padding: 20, borderRadius: 16, textAlign: "left", backdropFilter: "blur(10px)", boxShadow: "0 4px 20px rgba(0,0,0,0.05)" }}>
-                  
-                  <h3 style={{ marginTop: 0, marginBottom: 12 }}>预设主题</h3>
+                  <h3 style={{ margin: "0 0 16px 0" }}>一键换肤（全平台同步）</h3>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 20 }}>
                     {themes.map((t) => (
                       <button key={t.name} onClick={() => saveTheme(t.bg, "", t.boxBg, t.text, opacity)} style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: t.bg, color: t.text, cursor: "pointer", fontWeight: "bold" }}>
@@ -149,36 +154,22 @@ export default function Home() {
                     ))}
                   </div>
 
-                  <h3 style={{ marginBottom: 12 }}>自定义调节</h3>
-                  <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-                    
-                    <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                      <span style={{ fontSize: 14 }}>背景图片链接 (URL)</span>
-                      <div style={{ display: "flex", gap: 8 }}>
-                        <input value={bgImage} onChange={(e) => setBgImage(e.target.value)} placeholder="https://..." style={{ flex: 1, padding: 8, borderRadius: 8, border: "1px solid rgba(0,0,0,0.1)" }} />
-                        <button onClick={() => saveTheme(bgColor, bgImage, boxBg, textColor, opacity)} style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: textColor, color: bgColor, cursor: "pointer" }}>应用</button>
-                      </div>
-                    </label>
-
-                    <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <span>纯色背景（无图片时生效）</span>
-                      <input type="color" value={bgColor} onChange={(e) => saveTheme(e.target.value, bgImage, boxBg, textColor, opacity)} style={{ width: 40, height: 30, border: "none", cursor: "pointer" }} />
-                    </label>
-                    
-                    <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <span>字体颜色</span>
-                      <input type="color" value={textColor} onChange={(e) => saveTheme(bgColor, bgImage, boxBg, e.target.value, opacity)} style={{ width: 40, height: 30, border: "none", cursor: "pointer" }} />
-                    </label>
-                    
-                    <label style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                      <span>留言框透明度 ({Math.round(opacity * 100)}%)</span>
-                      <input type="range" min="0" max="1" step="0.1" value={opacity} onChange={(e) => {
-                        const v = parseFloat(e.target.value);
-                        const rgb = textColor === "#a8c3b3" ? "0, 0, 0" : "255, 255, 255";
-                        saveTheme(bgColor, bgImage, `rgba(${rgb}, ${v})`, textColor, v);
-                      }} />
-                    </label>
-                  </div>
+                  <h3 style={{ marginBottom: 12 }}>自定义背景图</h3>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <input value={bgImage} onChange={(e) => setBgImage(e.target.value)} placeholder="粘贴 GitHub 图片链接" style={{ flex: 1, padding: 8, borderRadius: 8, border: "1px solid rgba(0,0,0,0.1)" }} />
+                      <button onClick={() => saveTheme(bgColor, bgImage, boxBg, textColor, opacity)} style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: textColor, color: bgColor, cursor: "pointer" }}>应用</button>
+                    </div>
+                  </label>
+                  
+                  <label style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 16 }}>
+                    <span>留言框透明度 ({Math.round(opacity * 100)}%)</span>
+                    <input type="range" min="0" max="1" step="0.1" value={opacity} onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      const rgb = textColor === "#a8c3b3" || textColor === "#ffffff" ? "0, 0, 0" : "255, 255, 255";
+                      saveTheme(bgColor, bgImage, `rgba(${rgb}, ${v})`, textColor, v);
+                    }} />
+                  </label>
                 </div>
               )}
             </div>
@@ -187,4 +178,4 @@ export default function Home() {
       </div>
     </main>
   );
-        }
+                            }
