@@ -41,9 +41,8 @@ export async function GET(req: NextRequest, { params }: { params: { path: string
   }
   
   if (p === "theme") {
-    const config = await prisma.config.findUnique({ where: { id: "singleton" } });
+    const config = await prisma.Config.findUnique({ where: { id: "singleton" } });
     if (config) {
-      // 从 bgImage 字段里拆分出背景图和字体
       let actualBgImage = config.bgImage || "";
       let fontFamily = "sans-serif";
       if (actualBgImage.startsWith("FONT:")) {
@@ -88,10 +87,9 @@ export async function POST(req: NextRequest, { params }: { params: { path: strin
     let body: any;
     try { body = await req.json(); } catch { return NextResponse.json({ error: "invalid json" }, { status: 400 }); }
     
-    // 把字体和图片拼在一起存进 bgImage 字段
     const packedBgImage = `FONT:${body.fontFamily || "sans-serif"}|${body.bgImage || ""}`;
 
-    const config = await prisma.config.upsert({
+    const config = await prisma.Config.upsert({
       where: { id: "singleton" },
       update: {
         bgColor: body.bgColor,
@@ -122,4 +120,4 @@ export async function DELETE(req: NextRequest, { params }: { params: { path: str
   if (!(await isAdmin(req))) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   await prisma.message.update({ where: { id: m[1] }, data: { deletedAt: new Date() } });
   return NextResponse.json({ ok: true });
-}
+  }
